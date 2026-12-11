@@ -1,0 +1,609 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MILLWISE | 3D Digital Twin</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#f3f6fb;color:#263449;
+  font-family:Arial,sans-serif
+}
+header{
+  background:white;padding:18px 28px;
+  display:flex;justify-content:space-between;
+  align-items:center;border-bottom:1px solid #e1e7ef
+}
+.logo{font-size:23px;font-weight:bold;color:#1769c2}
+.status{color:#16834c;font-size:14px;font-weight:bold}
+main{padding:22px;max-width:1400px;margin:auto}
+h2{margin:0 0 15px;font-size:20px}
+.cards{
+  display:grid;grid-template-columns:repeat(4,1fr);
+  gap:15px;margin-bottom:20px
+}
+.card{
+  background:white;border:1px solid #e2e8f0;
+  border-radius:12px;padding:18px;
+  box-shadow:0 2px 7px #1c355010
+}
+.card small{color:#718096}
+.value{font-size:26px;font-weight:bold;margin-top:10px}
+.unit{font-size:13px;color:#718096}
+.layout{
+  display:grid;grid-template-columns:2fr 1fr;gap:18px
+}
+.viewer{
+  background:white;border:1px solid #e2e8f0;
+  border-radius:12px;overflow:hidden
+}
+.viewer-head{
+  padding:17px 20px;border-bottom:1px solid #e8edf3;
+  display:flex;justify-content:space-between;align-items:center
+}
+#machine3d{height:480px;width:100%;position:relative}
+#machine3d canvas{display:block;width:100%;height:100%}
+.controls{
+  display:flex;gap:8px;padding:12px 18px;
+  border-top:1px solid #e8edf3;flex-wrap:wrap
+}
+button{
+  border:1px solid #cbd5e1;background:white;
+  padding:9px 13px;border-radius:7px;
+  cursor:pointer;color:#334155
+}
+button:hover{background:#edf5ff}
+.side{display:flex;flex-direction:column;gap:15px}
+.sensor{
+  display:flex;justify-content:space-between;
+  padding:12px 0;border-bottom:1px solid #edf0f4
+}
+.sensor:last-child{border:0}
+.good{color:#15965a;font-weight:bold}
+.warning{color:#d68b16;font-weight:bold}
+.recommendation{
+  background:#edf6ff;padding:14px;
+  border-radius:9px;line-height:1.6;font-size:14px
+}
+.footer{
+  margin-top:18px;color:#718096;font-size:12px;
+  text-align:center
+}
+@media(max-width:850px){
+ .cards{grid-template-columns:repeat(2,1fr)}
+ .layout{grid-template-columns:1fr}
+ #machine3d{height:380px}
+}
+@media(max-width:480px){
+ .cards{grid-template-columns:1fr}
+ header{padding:15px}
+ main{padding:12px}
+}
+
+#aiResult {
+    padding: 12px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    color: #263445;
+    font-weight: 600;
+}
+
+#shapResult {
+    margin-top: 12px;
+    font-size: 13px;
+    line-height: 1.8;
+    color: #40536a;
+}
+
+</style>
+
+<!-- Three.js library -->
+<script type="importmap">
+{
+ "imports":{
+   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+ }
+}
+</script>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">MILLWISE</div>
+  <div class="status">● DIGITAL TWIN ACTIVE</div>
+</header>
+
+<main>
+
+<h2>Milling Machine Monitoring Dashboard</h2>
+
+<div class="cards">
+  <div class="card">
+    <small>Machine Status</small>
+    <div class="value good" id="machineStatus">RUNNING</div>
+  </div>
+  <div class="card">
+    <small>Failure Risk</small>
+    <div class="value warning" id="risk">12%</div>
+  </div>
+  <div class="card">
+    <small>Remaining Useful Life</small>
+    <div class="value" id="rul">240 <span class="unit">hours</span></div>
+  </div>
+  <div class="card">
+    <small>Machine Health</small>
+    <div class="value good" id="machineHealth">GOOD</div>
+  </div>
+</div>
+
+<div class="layout">
+
+  <section class="viewer">
+    <div class="viewer-head">
+      <strong>3D Digital Twin – CNC Milling Machine</strong>
+      <span class="status">● AI Live Monitoring</span>
+    </div>
+
+    <div id="machine3d"></div>
+
+    <div class="controls">
+      <button id="reset">Reset View</button>
+      <button id="rotate">Auto Rotate: ON</button>
+      <button id="wire">Wireframe: OFF</button>
+    </div>
+  </section>
+
+  <div class="side">
+
+    <section class="card">
+      <h2>Machine Sensor Data</h2>
+
+      <div class="sensor">
+        <span>Machine Type</span>
+        <strong id="machineType">Waiting...</strong>
+      </div>
+      <div class="sensor">
+        <span>Air Temperature</span>
+        <strong id="airTemp">Waiting...</strong>
+      </div>
+      <div class="sensor">
+        <span>Process Temperature</span>
+        <strong id="processTemp">Waiting...</strong>
+      </div>
+      <div class="sensor">
+        <span>Rotational Speed</span>
+        <strong id="rpm">Waiting...</strong>
+      </div>
+      <div class="sensor">
+        <span>Torque</span>
+        <strong id="torque">Waiting...</strong>
+      </div>
+      <div class="sensor">
+        <span>Tool Wear</span>
+        <strong id="toolWear">Waiting...</strong>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Machine Components</h2>
+      <div class="sensor"><span>Machine Base</span><strong id="baseStatus" class="good">Normal</strong></div>
+      <div class="sensor"><span>Spindle</span><strong id="spindleStatus" class="good">Normal</strong></div>
+      <div class="sensor"><span>Motor</span><strong id="motorStatus" class="good">Normal</strong></div>
+      <div class="sensor"><span>Worktable</span><strong id="worktableStatus" class="good">Normal</strong></div>
+    </section>
+
+    <section class="card">
+      <h2>AI Machine Monitoring</h2>
+
+      <div id="aiAlert" style="padding:12px; border-radius:8px; background:#e8f5e9; color:#16834a; font-weight:bold;">
+        Waiting for operator readings...
+      </div>
+
+      <div id="aiResult" style="margin-top:15px;">
+        No prediction received yet.
+      </div>
+
+      <h2>AI Maintenance Recommendation</h2>
+      <div class="recommendation" id="recommendation">
+        Waiting for AI recommendations...
+      </div>
+
+      <h2>SHAP Explanations</h2>
+      <div id="shapResult">
+        Waiting for prediction...
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<div class="footer">
+  MILLWISE – Intelligent Generative AI Assistant for Digital Twin
+  <br><br>
+  Demonstration only: sensor values and machine behaviour are simulated.
+</div>
+
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const container = document.getElementById('machine3d');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf0f5fb);
+
+const camera = new THREE.PerspectiveCamera(
+  45, container.clientWidth/container.clientHeight, 0.1, 100
+);
+camera.position.set(8,6,10);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(container.clientWidth,container.clientHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera,renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0,2.5,0);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.1;
+controls.maxPolarAngle = Math.PI/2;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x718096,2));
+
+const light = new THREE.DirectionalLight(0xffffff,2.5);
+light.position.set(6,10,7);
+light.castShadow = true;
+scene.add(light);
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(200,200),
+  new THREE.MeshStandardMaterial({color:0xe5ebf2})
+);
+floor.rotation.x = -Math.PI/2;
+floor.position.y = -0.06;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(30,30,0xb5c4d5,0xd9e1eb);
+grid.position.y = -0.04;
+scene.add(grid);
+
+const machine = new THREE.Group();
+scene.add(machine);
+
+function material(color,metalness=0.35,roughness=0.4){
+ return new THREE.MeshStandardMaterial({
+   color,metalness,roughness
+ });
+}
+
+const blue = material(0x1769aa,0.5,0.3);
+const dark = material(0x263746,0.65,0.3);
+const silver = material(0xb8c5d1,0.75,0.25);
+const lightMetal = material(0xe0e7ee,0.65,0.3);
+const black = material(0x202b36,0.3,0.5);
+const yellow = material(0xf3b52d,0.35,0.4);
+
+const workpieceMat = material(0x9caec0,0.7,0.25);
+
+// Change the 3D machine colour using the latest AI prediction.
+let machineFailed = false;
+
+window.setMachineCondition = function(failed) {
+    machineFailed = failed;
+    if (failed) {
+        // FAILURE: red body with a subtle red glow
+        blue.color.set(0xef4444);
+        dark.color.set(0x7f1d1d);
+        blue.emissive.set(0x7f0000);
+        dark.emissive.set(0x450000);
+    } else {
+        // NORMAL: green body with a subtle green glow
+        blue.color.set(0x22c55e);
+        dark.color.set(0x14532d);
+        blue.emissive.set(0x064e20);
+        dark.emissive.set(0x052e16);
+    }
+
+    blue.emissiveIntensity = 0.55;
+    dark.emissiveIntensity = 0.40;
+    blue.needsUpdate = true;
+    dark.needsUpdate = true;
+};
+
+// Start in NORMAL green until the first live AI result arrives.
+window.setMachineCondition(false);
+
+
+function box(w,h,d,mat,x,y,z,parent=machine){
+ const mesh = new THREE.Mesh(
+   new THREE.BoxGeometry(w,h,d),mat
+ );
+ mesh.position.set(x,y,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ parent.add(mesh);
+ return mesh;
+}
+
+function cylinder(rt,rb,h,mat,x,y,z,parent=machine){
+ const mesh = new THREE.Mesh(
+   new THREE.CylinderGeometry(rt,rb,h,40),mat
+ );
+ mesh.position.set(x,y,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ parent.add(mesh);
+ return mesh;
+}
+
+// MACHINE BASE
+box(5.5,0.65,3.7,dark,0,0.35,0);
+box(5.2,0.18,3.5,blue,0,0.76,0);
+
+// SUPPORT LEGS
+for(const x of [-2,2]){
+ box(0.55,1.2,0.55,dark,x,-0.25,1.25);
+ box(0.55,1.2,0.55,dark,x,-0.25,-1.25);
+}
+
+// VERTICAL COLUMN
+box(0.9,5.2,2.2,blue,-1.85,3.3,-0.3);
+box(0.18,4.6,2.25,silver,-1.35,3.3,-0.3);
+
+// TOP HOUSING
+box(2.5,0.55,2.3,dark,-0.9,5.9,-0.3);
+
+// HORIZONTAL HEAD
+box(2.4,1.1,1.6,blue,-0.1,4.8,-0.3);
+
+// SPINDLE ASSEMBLY
+const spindleGroup = new THREE.Group();
+spindleGroup.position.set(0.5,4.25,-0.3);
+machine.add(spindleGroup);
+
+cylinder(0.48,0.48,0.65,dark,0,0,0,spindleGroup);
+cylinder(0.3,0.3,0.55,silver,0,-0.52,0,spindleGroup);
+cylinder(0.17,0.17,0.55,dark,0,-1.02,0,spindleGroup);
+cylinder(0.10,0.10,0.8,yellow,0,-1.68,0,spindleGroup);
+
+// SPINDLE COVER
+box(1.1,0.25,1.15,silver,0.5,4.95,0.55);
+
+// WORKTABLE
+box(4.0,0.25,2.6,silver,0,1.25,0);
+box(3.7,0.12,2.3,dark,0,1.06,0);
+
+// TABLE GROOVES
+for(let i=-2;i<=2;i++){
+ box(0.045,0.015,2.05,black,i*0.65,1.39,0);
+}
+
+// WORKPIECE
+box(1.5,0.65,1.1,workpieceMat,0,1.72,0);
+
+// WORKPIECE TOP
+box(1.35,0.05,0.95,silver,0,2.07,0);
+
+// VICE / CLAMPS
+box(0.2,0.32,1.3,dark,-0.95,1.52,0);
+box(0.2,0.32,1.3,dark,0.95,1.52,0);
+
+// CONTROL PANEL
+box(0.65,1.5,0.3,dark,2.5,2.7,0.7);
+box(0.48,0.75,0.05,black,2.5,2.9,0.52);
+box(0.28,0.18,0.06,blue,2.5,3.1,0.48);
+
+// CONTROL PANEL BUTTONS
+for(let i=0;i<3;i++){
+ cylinder(0.055,0.055,0.05,
+   i===0?material(0x21b36b):yellow,
+   2.5,2.55-i*0.22,0.46
+ );
+}
+
+// MACHINE SAFETY DOOR
+box(0.08,2.3,1.7,lightMetal,2.6,1.85,-0.8);
+
+// BASE DETAILS
+for(let i=-2;i<=2;i++){
+ box(0.08,0.08,0.12,silver,i*0.9,0.85,1.88);
+}
+
+// Animation: slight spindle rotation
+function animate(){
+ requestAnimationFrame(animate);
+
+ // Rotate spindle only when the machine is healthy
+ if (!machineFailed) {
+     spindleGroup.rotation.y += 0.035;
+ }
+
+ controls.update();
+ renderer.render(scene,camera);
+}
+animate();
+
+// RESIZE
+window.addEventListener('resize',()=>{
+ const w=container.clientWidth;
+ const h=container.clientHeight;
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+ renderer.setSize(w,h);
+});
+
+// RESET VIEW
+document.getElementById('reset').onclick=()=>{
+ camera.position.set(8,6,10);
+ controls.target.set(0,2.5,0);
+ controls.update();
+};
+
+// AUTO ROTATION
+document.getElementById('rotate').onclick=(e)=>{
+ controls.autoRotate=!controls.autoRotate;
+ e.target.textContent=
+   'Auto Rotate: '+(controls.autoRotate?'ON':'OFF');
+};
+
+// WIREFRAME VIEW
+let wireframe=false;
+document.getElementById('wire').onclick=(e)=>{
+ wireframe=!wireframe;
+ machine.traverse(obj=>{
+   if(obj.isMesh){
+     obj.material.wireframe=wireframe;
+   }
+ });
+ e.target.textContent='Wireframe: '+(wireframe?'ON':'OFF');
+};
+</script>
+
+<script>
+let lastPrediction = "";
+
+async function updateLiveAI() {
+    try {
+        const response = await fetch("/live_status?t=" + Date.now());
+
+        if (!response.ok) {
+            throw new Error("Live API unavailable");
+        }
+
+        
+const data = await response.json();
+
+// Display actual readings received from Laptop 2
+const readings = data.sensor_readings || {};
+
+if (readings.machine_type !== undefined)
+    document.getElementById("machineType").textContent = readings.machine_type;
+
+if (readings.air_temperature !== undefined)
+    document.getElementById("airTemp").textContent = readings.air_temperature + " K";
+
+if (readings.process_temperature !== undefined)
+    document.getElementById("processTemp").textContent = readings.process_temperature + " K";
+
+if (readings.rotational_speed !== undefined)
+    document.getElementById("rpm").textContent = readings.rotational_speed + " RPM";
+
+if (readings.torque !== undefined)
+    document.getElementById("torque").textContent = readings.torque + " Nm";
+
+if (readings.tool_wear !== undefined)
+    document.getElementById("toolWear").textContent = readings.tool_wear + " min";
+
+
+        const status = data.status;
+        const probability = Number(data.failure_probability) * 100;
+        
+const failed = status === "FAILURE";
+
+if (typeof window.setMachineCondition === "function") {
+    window.setMachineCondition(failed);
+}
+
+
+        // Update machine status
+        const machineStatus = document.getElementById("machineStatus");
+        machineStatus.textContent = status;
+        machineStatus.className = failed ? "value warning" : "value good";
+
+        // Update failure risk
+        const risk = document.getElementById("risk");
+        risk.textContent = probability.toFixed(2) + "%";
+        risk.className = failed ? "value warning" : "value good";
+
+        // Update machine health
+        const health = document.getElementById("machineHealth");
+        health.textContent = failed ? "CRITICAL" : "GOOD";
+        health.className = failed ? "value warning" : "value good";
+
+// Update individual machine component statuses
+const componentStatus = failed ? "Warning" : "Normal";
+const componentClass = failed ? "warning" : "good";
+
+// Machine Base
+document.getElementById("baseStatus").textContent = componentStatus;
+document.getElementById("baseStatus").className = componentClass;
+
+// Spindle
+const spindleStatus = document.getElementById("spindleStatus");
+
+if (failed) {
+    spindleStatus.textContent = "Failed";
+    spindleStatus.className = "warning";
+} else {
+    spindleStatus.textContent = "Normal";
+    spindleStatus.className = "good";
+}
+
+// Motor
+document.getElementById("motorStatus").textContent = componentStatus;
+document.getElementById("motorStatus").className = componentClass;
+
+// Worktable
+document.getElementById("worktableStatus").textContent = componentStatus;
+document.getElementById("worktableStatus").className = componentClass;
+
+        // Update alert
+        const alertBox = document.getElementById("aiAlert");
+
+        if (failed) {
+            alertBox.textContent = "⚠ MACHINE FAILURE RISK DETECTED! Immediate inspection recommended.";
+            alertBox.style.background = "#fee2e2";
+            alertBox.style.color = "#b91c1c";
+        } else {
+            alertBox.textContent = "✓ MACHINE NORMAL - Operating condition is safe.";
+            alertBox.style.background = "#dcfce7";
+            alertBox.style.color = "#166534";
+        }
+
+        // Update AI prediction details
+        document.getElementById("aiResult").innerHTML =
+            "<h3>Machine Status: " + status + "</h3>" +
+            "<p>Failure Probability: <strong>" +
+            probability.toFixed(2) + "%</strong></p>" +
+            "<p>Prediction: " + data.prediction + "</p>";
+
+        // Update maintenance recommendations
+        document.getElementById("recommendation").innerHTML =
+            (data.maintenance_recommendations || [])
+            .map(item => "<p>" + item + "</p>")
+            .join("");
+
+        // Update SHAP explanations
+        document.getElementById("shapResult").innerHTML =
+            (data.shap_explanations || [])
+            .map(item =>
+                "<p><strong>" + item.feature + "</strong><br>" +
+                "SHAP Value: " + Number(item.shap_value).toFixed(4) +
+                "<br>" + item.direction + "</p>"
+            ).join("");
+
+        lastPrediction = status;
+
+    } catch (error) {
+        document.getElementById("aiAlert").textContent =
+            "Waiting for live AI prediction from operator...";
+    }
+}
+
+updateLiveAI();
+setInterval(updateLiveAI, 1500);
+</script>
+
+</body>
+</html>

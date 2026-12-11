@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>MILLWISE - Operator Panel</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 30px;
+    font-family: Arial, sans-serif;
+    background: #eef3f9;
+    color: #263445;
+}
+
+.container {
+    max-width: 650px;
+    margin: auto;
+    background: white;
+    padding: 28px;
+    border-radius: 14px;
+    box-shadow: 0 5px 25px rgba(0,0,0,0.08);
+}
+
+h1 {
+    text-align: center;
+    color: #2563eb;
+}
+
+.subtitle {
+    text-align: center;
+    color: #64748b;
+    margin-bottom: 25px;
+}
+
+label {
+    display: block;
+    margin-top: 15px;
+    font-weight: bold;
+}
+
+input, select {
+    width: 100%;
+    padding: 12px;
+    margin-top: 7px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 15px;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 25px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+#result {
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    line-height: 1.7;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>MILLWISE</h1>
+
+<p class="subtitle">Remote Milling Machine Operator Panel</p>
+
+<h3>Enter Machine Sensor Readings</h3>
+
+<form id="operatorForm">
+
+<label>Machine Type</label>
+<select id="machineType">
+<option value="L">Low (L)</option>
+<option value="M" selected>Medium (M)</option>
+<option value="H">High (H)</option>
+</select>
+
+<label>Air Temperature (K)</label>
+<input type="number" id="airTemp" value="300" step="any" required>
+
+<label>Process Temperature (K)</label>
+<input type="number" id="processTemp" value="310" step="any" required>
+
+<label>Rotational Speed (rpm)</label>
+<input type="number" id="rotSpeed" value="1500" step="any" required>
+
+<label>Torque (Nm)</label>
+<input type="number" id="torque" value="40" step="any" required>
+
+<label>Tool Wear (min)</label>
+<input type="number" id="toolWear" value="100" step="any" required>
+
+<button type="submit" id="predictBtn">
+Send Readings to Digital Twin
+</button>
+
+</form>
+
+<div id="result">
+Waiting for operator input...
+</div>
+
+</div>
+
+<script>
+
+const form = document.getElementById("operatorForm");
+
+form.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const button = document.getElementById("predictBtn");
+    const result = document.getElementById("result");
+
+    const inputIds = [
+        "airTemp",
+        "processTemp",
+        "rotSpeed",
+        "torque",
+        "toolWear"
+    ];
+
+    for (const id of inputIds) {
+        const field = document.getElementById(id);
+
+        if (field.value.trim() === "" || !field.checkValidity()) {
+            result.textContent = "Please enter valid values in all fields.";
+            field.focus();
+            return;
+        }
+    }
+
+    const data = {
+        "Type": document.getElementById("machineType").value,
+        "Air temperature [K]": Number(document.getElementById("airTemp").value),
+        "Process temperature [K]": Number(document.getElementById("processTemp").value),
+        "Rotational speed [rpm]": Number(document.getElementById("rotSpeed").value),
+        "Torque [Nm]": Number(document.getElementById("torque").value),
+        "Tool wear [min]": Number(document.getElementById("toolWear").value)
+    };
+
+    button.disabled = true;
+    button.textContent = "Sending readings...";
+    result.textContent = "AI is analysing machine readings...";
+
+    try {
+
+        const response = await fetch("/predict", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        });
+
+        const prediction = await response.json();
+
+        if (!response.ok || !prediction.success) {
+            throw new Error(prediction.error || "Prediction failed");
+        }
+
+        result.innerHTML = `
+            <h3>Readings sent successfully!</h3>
+            <p>Prediction: <strong>${prediction.status}</strong></p>
+            <p>Failure Probability: 
+            <strong>${(prediction.failure_probability * 100).toFixed(2)}%</strong></p>
+            <p>Open Laptop 1 to view the live 3D machine condition.</p>
+        `;
+
+    } catch(error) {
+
+        result.textContent = "Error: " + error.message;
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "Send Readings to Digital Twin";
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>
