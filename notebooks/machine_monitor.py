@@ -1,77 +1,70 @@
 
 import pandas as pd
-import numpy as np
 from pathlib import Path
 
-# Project directories
+# Project paths
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BASE_DIR.parent
-
 DATASET_DIR = PROJECT_DIR / "datasets" / "nasa"
 
-# NASA FD001 column names
+# NASA C-MAPSS columns
 COLUMNS = (
     ["unit_number", "time_in_cycles"]
     + [f"op_setting_{i}" for i in range(1, 4)]
     + [f"sensor_{i}" for i in range(1, 22)]
 )
 
+SUPPORTED_DATASETS = ["FD001", "FD002", "FD003", "FD004"]
 
-def load_fd001_data():
-    """
-    Load NASA C-MAPSS FD001 test dataset.
-    """
 
-    file_path = DATASET_DIR / "test_FD001.txt"
+# 1. Load selected NASA dataset
+def load_nasa_test_data(dataset="FD001"):
+
+    dataset = dataset.upper()
+
+    if dataset not in SUPPORTED_DATASETS:
+        raise ValueError(f"Unsupported dataset: {dataset}")
+
+    file_path = DATASET_DIR / f"test_{dataset}.txt"
 
     if not file_path.exists():
-        raise FileNotFoundError(
-            f"FD001 dataset not found: {file_path}"
-        )
+        raise FileNotFoundError(f"Dataset not found: {file_path}")
 
-    data = pd.read_csv(
-        file_path,
-        sep=r"\s+",
-        header=None
-    )
+    data = pd.read_csv(file_path, sep=r"\s+", header=None)
 
-    # Remove extra empty columns, if present
     data = data.iloc[:, :26]
     data.columns = COLUMNS
 
     return data
 
 
+# 2. Simulate a selected engine
 class SimulatedMachine:
-    """
-    Simulates an industrial machine using NASA FD001 sensor data.
-    """
 
-    def __init__(self, engine_id=1):
+    def __init__(self, dataset="FD001", engine_id=1):
 
-        # Load dataset
-        data = load_fd001_data()
+        self.dataset = dataset.upper()
 
-        # Select the requested engine
+        data = load_nasa_test_data(self.dataset)
+
         self.engine_data = data[
             data["unit_number"] == engine_id
         ].sort_values("time_in_cycles").reset_index(drop=True)
 
         if self.engine_data.empty:
             raise ValueError(
-                f"Engine {engine_id} not found!"
+                f"Engine {engine_id} not found in {self.dataset}"
             )
 
         self.engine_id = engine_id
         self.current_index = 0
 
         print(f"Engine {engine_id} initialized successfully!")
+        print(f"Dataset: {self.dataset}")
         print(f"Total operating cycles: {len(self.engine_data)}")
 
+    # Get next sensor reading
     def next_reading(self):
-        """
-        Returns the next sensor observation.
-        """
 
         if self.current_index >= len(self.engine_data):
             return None
@@ -84,49 +77,68 @@ class SimulatedMachine:
 
         return reading
 
+    # Reset simulation
     def reset(self):
-        """
-        Restarts the machine simulation.
-        """
 
         self.current_index = 0
 
-        print(f"Engine {self.engine_id} simulation reset!")
+        print(f"{self.dataset} Engine {self.engine_id} reset!")
 
 
-def predict_machine_rul(reading):
-    """
-    Predict remaining useful life using the FD001 model.
-    """
+# 3. Predict RUL using matching model
+def predict_machine_rul(dataset, reading):
 
     from prediction_engine import predict_nasa_rul
 
-    # Predict RUL using the existing prediction engine
     result = predict_nasa_rul(
-        dataset="FD001",
+        dataset=dataset,
         sensor_data=reading
     )
 
     return result
 
-def run_machine_simulation(engine_id=1):
 
-    machine = SimulatedMachine(engine_id=engine_id)
+# 4. Classify machine health
+def classify_machine_health(predicted_rul):
+
+    if predicted_rul > 50:
+        return "Healthy"
+
+    elif predicted_rul > 20:
+        return "Warning"
+
+    else:
+        return "Critical"
+
+
+# 5. Run complete engine simulation
+def run_machine_simulation(dataset="FD001", engine_id=1):
+
+    machine = SimulatedMachine(
+        dataset=dataset,
+        engine_id=engine_id
+    )
+
     monitoring_records = []
 
     while True:
+
         reading = machine.next_reading()
 
         if reading is None:
             break
 
-        prediction = predict_machine_rul(reading)
+        prediction = predict_machine_rul(
+            machine.dataset,
+            reading
+        )
 
         predicted_rul = prediction["predicted_rul"]
 
         health_status = classify_machine_health(predicted_rul)
 
         record = {
+            "dataset": machine.dataset,
             "engine_id": engine_id,
             "cycle": reading["time_in_cycles"],
             "predicted_rul": predicted_rul,
@@ -135,17 +147,4 @@ def run_machine_simulation(engine_id=1):
 
         monitoring_records.append(record)
 
-        print(
-            f"Cycle: {record['cycle']:.0f} | "
-            f"RUL: {predicted_rul} cycles | "
-            f"Health: {health_status}"
-        )
-
     return pd.DataFrame(monitoring_records)
-def classify_machine_health(predicted_rul):
-    if predicted_rul > 50:
-        return "Healthy"
-    elif predicted_rul > 20:
-        return "Warning"
-    else:
-        return "Critical"

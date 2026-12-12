@@ -57,6 +57,36 @@ button:hover{background:#edf5ff}
 <main>
 <h2>Jet Turbine Engine Monitoring Dashboard</h2>
 
+    
+<section class="card" style="margin-bottom:20px">
+    <h2>Simulation Configuration</h2>
+
+    <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
+        <div>
+            <label for="datasetSelect">NASA Dataset</label><br>
+            <select id="datasetSelect" style="padding:10px;margin-top:6px">
+                <option value="FD001">FD001</option>
+                <option value="FD002">FD002</option>
+                <option value="FD003">FD003</option>
+                <option value="FD004">FD004</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="engineSelect">Engine ID</label><br>
+            <input id="engineSelect" type="number" min="1" value="1"
+                   style="padding:10px;margin-top:6px;width:100px">
+        </div>
+
+        <button id="startSimulation">Start Simulation</button>
+        <button id="resetSimulation">Reset Simulation</button>
+    </div>
+
+    <p id="simulationMessage" class="connection">
+        Select a dataset and engine to begin.
+    </p>
+</section>
+
 <div class="cards">
     <div class="card">
         <small>Engine Status</small>
@@ -362,6 +392,113 @@ document.getElementById('wire').onclick=e=>{
 let monitorTimer = null;
 let requestInProgress = false;
 
+    
+// Load available dataset configuration from Flask
+async function loadConfiguration() {
+    try {
+        const response = await fetch("/api/config");
+        const config = await response.json();
+
+        const datasetSelect = document.getElementById("datasetSelect");
+        const engineSelect = document.getElementById("engineSelect");
+
+        datasetSelect.value = config.current_dataset || "FD001";
+        engineSelect.value = config.current_engine || 1;
+
+    } catch (error) {
+        console.error("Configuration error:", error);
+    }
+}
+
+
+// Start selected dataset and engine
+async function startSelectedSimulation() {
+
+    const dataset = document.getElementById("datasetSelect").value;
+    const engineId = Number(document.getElementById("engineSelect").value);
+    const message = document.getElementById("simulationMessage");
+
+    if (!Number.isInteger(engineId) || engineId < 1) {
+        message.textContent = "Please enter a valid engine ID.";
+        return;
+    }
+
+    if (monitorTimer !== null) {
+        clearInterval(monitorTimer);
+        monitorTimer = null;
+    }
+
+    message.textContent = "Starting " + dataset + " Engine " + engineId + "...";
+
+    try {
+        const response = await fetch("/api/start", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                dataset: dataset,
+                engine_id: engineId
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Unable to start simulation.");
+        }
+
+        message.textContent =
+            dataset + " Engine " + engineId +
+            " started successfully. Total cycles: " + result.total_cycles;
+
+        await updateNASAData();
+
+        monitorTimer = setInterval(updateNASAData, 3000);
+
+    } catch (error) {
+        message.textContent = "Error: " + error.message;
+    }
+}
+
+
+// Reset selected simulation
+async function resetSelectedSimulation() {
+
+    if (monitorTimer !== null) {
+        clearInterval(monitorTimer);
+        monitorTimer = null;
+    }
+
+    const message = document.getElementById("simulationMessage");
+
+    try {
+        const response = await fetch("/api/reset");
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Reset failed.");
+        }
+
+        message.textContent = result.message;
+
+        await updateNASAData();
+
+        monitorTimer = setInterval(updateNASAData, 3000);
+
+    } catch (error) {
+        message.textContent = "Reset error: " + error.message;
+    }
+}
+
+
+document.getElementById("startSimulation")
+    .addEventListener("click", startSelectedSimulation);
+
+document.getElementById("resetSimulation")
+    .addEventListener("click", resetSelectedSimulation);
+
+
 function setHealthStyle(health) {
     const healthElement = document.getElementById("health");
     const statusElement = document.getElementById("engineStatus");
@@ -479,8 +616,13 @@ async function updateNASAData() {
 }
 
 // Request the first dataset observation immediately, then continue every 3 seconds.
-updateNASAData();
-monitorTimer = setInterval(updateNASAData, 3000);
+async function initializeDashboard() {
+    await loadConfiguration();
+    await updateNASAData();
+    monitorTimer = setInterval(updateNASAData, 3000);
+}
+
+initializeDashboard();
 </script>
 </body>
 </html>
